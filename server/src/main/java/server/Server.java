@@ -7,6 +7,7 @@ import dataaccess.sql.SqlGameDAO;
 import dataaccess.sql.SqlUserDAO;
 import io.javalin.*;
 import service.*;
+import websocket.WebSocketHandler;
 
 import java.util.Map;
 
@@ -26,6 +27,8 @@ public class Server {
     private final ClearService clearService;
     private final UserService userService;
     private final GameService gameService;
+
+    private final WebSocketHandler wsHandler = new WebSocketHandler();
 
     public Server() {
         if (USE_SQL_DAOS) {
@@ -109,6 +112,13 @@ public class Server {
             ctx.status(200);
             ctx.contentType("application/json");
             ctx.result(gson.toJson(Map.of()));
+        });
+
+        javalin.ws("/ws", ws -> {
+            ws.onConnect(wsHandler::onConnect);
+            ws.onMessage(wsHandler::onMessage);
+            ws.onClose(wsHandler::onClose);
+            ws.onError(wsHandler::onError);
         });
     }
 
