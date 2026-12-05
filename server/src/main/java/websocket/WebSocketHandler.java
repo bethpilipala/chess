@@ -135,6 +135,27 @@ public class WebSocketHandler {
                 gson.toJson(new NotificationMessage(
                         auth.username() + " moved " + square(move.getStartPosition())
                                 + " to " + square(move.getEndPosition()))));
+
+        ChessGame.TeamColor nextTurn = game.getTeamTurn();
+        String nextPlayer = nextTurn == ChessGame.TeamColor.WHITE
+                ? gameData.whiteUsername()
+                : gameData.blackUsername();
+
+        //a color might not have a player yet
+        String playerName = nextPlayer != null ? nextPlayer : nextTurn.toString();
+
+        String status = null;
+        if (game.isInCheckmate(nextTurn)) {
+            status = playerName + " is in checkmate. Game over.";
+        } else if (game.isInStalemate(nextTurn)) {
+            status = "Stalemate. Game over.";
+        } else if (game.isInCheck(nextTurn)) {
+            status = playerName + " is in check.";
+        }
+
+        if (status != null) {
+            connections.broadcast(gameData.gameID(), null, gson.toJson(new NotificationMessage(status)));
+        }
     }
 
     private boolean validPosition(ChessPosition position) {
