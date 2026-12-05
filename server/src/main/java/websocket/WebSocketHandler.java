@@ -109,9 +109,7 @@ public class WebSocketHandler {
         ChessGame game = gson.fromJson(gson.toJson(gameData.game()), ChessGame.class);
         ChessGame.TeamColor turn = game.getTeamTurn();
 
-        String player = turn == ChessGame.TeamColor.WHITE
-                ? gameData.whiteUsername()
-                : gameData.blackUsername();
+        String player = turn == ChessGame.TeamColor.WHITE ? gameData.whiteUsername() : gameData.blackUsername();
 
         if (!auth.username().equals(player)) {
             throw new IllegalArgumentException("Not your turn or not a player");
