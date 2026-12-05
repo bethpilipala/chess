@@ -38,7 +38,7 @@ public class WebSocketHandler {
                 case CONNECT -> connect(ctx, command);
                 case MAKE_MOVE -> makeMove(ctx, gson.fromJson(ctx.message(), MakeMoveCommand.class));
                 case LEAVE -> {}
-                case RESIGN -> {}
+                case RESIGN -> resign(ctx, command);
             }
         } catch (Exception e) {
             connections.sendTo(ctx, gson.toJson(new ErrorMessage(String.valueOf(e.getMessage()))));
@@ -119,6 +119,10 @@ public class WebSocketHandler {
             throw new IllegalArgumentException("Game is already over");
         }
 
+        if (game.isResigned() || game.isInCheckmate(turn) || game.isInStalemate(turn)) {
+            throw new IllegalArgumentException("Game is already over");
+        }
+
         game.makeMove(move);
 
         gameDAO.updateGame(new GameData(
@@ -176,5 +180,33 @@ public class WebSocketHandler {
 
     private String square(ChessPosition position) {
         return "" + (char) ('a' + position.getColumn() - 1) + position.getRow();
+    }
+
+    private void resign(WsMessageContext ctx, UserGameCommand command) throws DataAccessException {
+        AuthData auth = authenticate(command.getAuthToken());
+        GameData data = loadGame(command.getGameID());
+
+        if (!connections.isConnected(data.gameID(), ctx)) {
+            throw new IllegalArgumentException("Connect to the game first");
+        }
+        if (!auth.username().equals(data.whiteUsername())
+                && !auth.username().equals(data.blackUsername())) {
+            throw new IllegalArgumentException("Only a player can resign");
+        }
+
+        ChessGame game = gson.fromJson(gson.toJson(data.game()), ChessGame.class);
+        ChessGame.TeamColor turn = game.getTeamTurn();
+
+        if (game.isResigned() || game.isInCheckmate(turn) || game.isInStalemate(turn)) {
+            throw new IllegalArgumentException("Game is already over");
+        }
+
+        game.resign();
+        gameDAO.updateGame(new GameData(
+                data.gameID(), data.whiteUsername(), data.blackUsername(),
+                data.gameName(), game
+        ));
+
+        connections.broadcast(data.gameID(), null, gson.toJson(new NotificationMessage(auth.username() + " resigned")));
     }
 }

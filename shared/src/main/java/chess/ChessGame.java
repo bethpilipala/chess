@@ -45,6 +45,16 @@ public class ChessGame {
         BLACK
     }
 
+    private boolean resigned;
+
+    public boolean isResigned() {
+        return resigned;
+    }
+
+    public void resign() {
+        resigned = true;
+    }
+
     /**
      * Gets all valid moves for a piece at the given location
      *
