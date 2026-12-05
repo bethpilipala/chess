@@ -41,4 +41,9 @@ public class ConnectionManager {
             }
         }
     }
+
+    public boolean isConnected(int gameID, WsContext ctx) {
+        var sockets = games.get(gameID);
+        return sockets != null && sockets.containsKey(ctx.sessionId());
+    }
 }

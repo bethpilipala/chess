@@ -9,6 +9,11 @@ import model.AuthData;
 import model.GameData;
 import websocket.commands.UserGameCommand;
 import websocket.messages.*;
+import chess.ChessGame;
+import chess.ChessMove;
+import chess.ChessPosition;
+import chess.InvalidMoveException;
+import websocket.commands.MakeMoveCommand;
 
 public class WebSocketHandler {
     private final Gson gson = new Gson();
@@ -31,7 +36,7 @@ public class WebSocketHandler {
             }
             switch (command.getCommandType()) {
                 case CONNECT -> connect(ctx, command);
-                case MAKE_MOVE -> {}
+                case MAKE_MOVE -> makeMove(ctx, gson.fromJson(ctx.message(), MakeMoveCommand.class));
                 case LEAVE -> {}
                 case RESIGN -> {}
             }
@@ -83,5 +88,74 @@ public class WebSocketHandler {
 
     public void onError(WsErrorContext ctx) {
         connections.removeEverywhere(ctx);
+    }
+
+    private void makeMove(WsMessageContext ctx, MakeMoveCommand command)
+            throws DataAccessException, InvalidMoveException {
+        AuthData auth = authenticate(command.getAuthToken());
+        GameData gameData = loadGame(command.getGameID());
+
+        if (!connections.isConnected(gameData.gameID(), ctx)) {
+            throw new IllegalArgumentException("Connect to the game first");
+        }
+
+        ChessMove move = command.getMove();
+        if (move == null || !validPosition(move.getStartPosition())
+                || !validPosition(move.getEndPosition())) {
+            throw new IllegalArgumentException("Invalid move coordinates");
+        }
+
+        //Copy the game so a failed update doesn't change the memory DAO's game.
+        ChessGame game = gson.fromJson(gson.toJson(gameData.game()), ChessGame.class);
+        ChessGame.TeamColor turn = game.getTeamTurn();
+
+        String player = turn == ChessGame.TeamColor.WHITE
+                ? gameData.whiteUsername()
+                : gameData.blackUsername();
+
+        if (!auth.username().equals(player)) {
+            throw new IllegalArgumentException("Not your turn or not a player");
+        }
+
+        if (game.isInCheckmate(turn) || game.isInStalemate(turn)) {
+            throw new IllegalArgumentException("Game is already over");
+        }
+
+        game.makeMove(move);
+
+        gameDAO.updateGame(new GameData(
+                gameData.gameID(),
+                gameData.whiteUsername(),
+                gameData.blackUsername(),
+                gameData.gameName(),
+                game
+        ));
+
+        connections.broadcast(gameData.gameID(), null,
+                gson.toJson(new LoadGameMessage(game)));
+        connections.broadcast(gameData.gameID(), ctx,
+                gson.toJson(new NotificationMessage(
+                        auth.username() + " moved " + square(move.getStartPosition())
+                                + " to " + square(move.getEndPosition()))));
+    }
+
+    private boolean validPosition(ChessPosition position) {
+        if(position == null) {
+            return false;
+        }
+
+        int row = position.getRow();
+        int column = position.getColumn();
+
+        if(row < 1 || row > 8 || column < 1 || column > 8) {
+            return false;
+        }
+        else {
+            return true;
+        }
+    }
+
+    private String square(ChessPosition position) {
+        return "" + (char) ('a' + position.getColumn() - 1) + position.getRow();
     }
 }
