@@ -28,7 +28,7 @@ public class Server {
     private final UserService userService;
     private final GameService gameService;
 
-    private final WebSocketHandler wsHandler = new WebSocketHandler();
+    private final WebSocketHandler wsHandler;
 
     public Server() {
         if (USE_SQL_DAOS) {
@@ -40,6 +40,8 @@ public class Server {
             authDAO = new MemoryAuthDAO();
             gameDAO = new MemoryGameDAO();
         }
+
+        wsHandler = new WebSocketHandler(authDAO, gameDAO);
 
         clearService = new ClearService(userDAO, authDAO, gameDAO);
         userService = new UserService(userDAO, authDAO);
