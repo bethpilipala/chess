@@ -15,6 +15,8 @@ import chess.ChessPosition;
 import chess.InvalidMoveException;
 import websocket.commands.MakeMoveCommand;
 
+import java.util.Objects;
+
 public class WebSocketHandler {
     private final Gson gson = new Gson();
     private final ConnectionManager connections = new ConnectionManager();
@@ -37,7 +39,7 @@ public class WebSocketHandler {
             switch (command.getCommandType()) {
                 case CONNECT -> connect(ctx, command);
                 case MAKE_MOVE -> makeMove(ctx, gson.fromJson(ctx.message(), MakeMoveCommand.class));
-                case LEAVE -> {}
+                case LEAVE -> leave(ctx, command);
                 case RESIGN -> resign(ctx, command);
             }
         } catch (Exception e) {
@@ -208,5 +210,26 @@ public class WebSocketHandler {
         ));
 
         connections.broadcast(data.gameID(), null, gson.toJson(new NotificationMessage(auth.username() + " resigned")));
+    }
+
+    private void leave(WsMessageContext ctx, UserGameCommand command) throws DataAccessException {
+        AuthData auth = authenticate(command.getAuthToken());
+        GameData data = loadGame(command.getGameID());
+        String username = auth.username();
+
+        //Free the player's slot so someone else can join, lkke for joinAfterLeaveGame
+        String white = data.whiteUsername();
+        String black = data.blackUsername();
+        if (username.equals(white)) {
+            white = null;
+        } else if (username.equals(black)) {
+            black = null;
+        }
+        if (!Objects.equals(white, data.whiteUsername()) || !Objects.equals(black, data.blackUsername())) {
+            gameDAO.updateGame(new GameData(data.gameID(), white, black, data.gameName(), data.game()));
+        }
+
+        connections.remove(data.gameID(), ctx);
+        connections.broadcast(data.gameID(), null, gson.toJson(new NotificationMessage(username + " left the game")));
     }
 }
